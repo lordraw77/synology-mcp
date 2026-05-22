@@ -136,15 +136,39 @@ If you installed with `uv` in a virtual environment, use the full path:
 # Install dev dependencies
 uv pip install -e ".[dev]"
 
-# Run tests
+# Run unit tests (no NAS required – uses HTTP mocks)
 pytest
 
-# Lint
+# Lint / format
 ruff check src tests
-
-# Format
 ruff format src tests
 ```
+
+## Integration test agent
+
+`tests/test_agent.py` is a standalone smoke-test script that starts the MCP
+server as a child process, connects to it over stdio, and calls every
+registered tool against a real NAS.
+
+```bash
+# Reads credentials from .env
+python tests/test_agent.py
+
+# Or pass credentials inline
+python tests/test_agent.py --host 192.168.1.100 --user admin --password secret
+
+# List all tools without calling them
+python tests/test_agent.py --dry-run
+
+# Run a single tool with custom arguments
+python tests/test_agent.py --tool list_files --arg folder_path=/volume1/photos
+
+# Use a different root folder for File Station tests
+python tests/test_agent.py --root /volume1/homes/admin
+```
+
+The agent prints a coloured pass/fail line for each tool and exits with code
+`0` (all passed) or `1` (at least one failure).
 
 ## Project Structure
 
