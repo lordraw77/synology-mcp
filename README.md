@@ -1,0 +1,172 @@
+# synology-mcp
+
+An [MCP (Model Context Protocol)](https://modelcontextprotocol.io) server that connects Claude and other AI assistants to a **Synology NAS** running DSM 6 or 7.
+
+## Features
+
+| Service | Tools |
+|---|---|
+| **File Station** | List files, get metadata, create folders, rename, move/copy, delete, search |
+| **Download Station** | List tasks, add downloads (HTTP/FTP/magnet/torrent), pause, resume, delete |
+| **DSM / System** | System info, CPU/memory/network utilization, volumes, disks, packages |
+
+## Requirements
+
+- Python 3.11+
+- Synology NAS with DSM 6.x or 7.x
+- A DSM user with permissions for File Station and/or Download Station
+- `uv` or `pip` for package management
+
+## Installation
+
+```bash
+# Clone and enter the repo
+git clone <repo-url>
+cd synology-mcp
+
+# Install with uv (recommended)
+uv pip install -e .
+
+# Or with pip
+pip install -e .
+```
+
+## Configuration
+
+Copy `.env.example` to `.env` and fill in your NAS credentials:
+
+```bash
+cp .env.example .env
+```
+
+```env
+SYNOLOGY_HOST=192.168.1.100
+SYNOLOGY_PORT=5000          # 5001 for HTTPS
+SYNOLOGY_USER=admin
+SYNOLOGY_PASSWORD=your_password
+SYNOLOGY_SECURE=false       # true to use HTTPS
+SYNOLOGY_VERIFY_SSL=false   # true to verify TLS certificate
+```
+
+> **Security note:** Never commit `.env` to version control. The file is already listed in `.gitignore`.
+
+## Running the server
+
+```bash
+synology-mcp
+# or
+python -m synology_mcp.server
+```
+
+## Connecting to Claude Desktop
+
+Add the server to `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS) or the equivalent path on your OS:
+
+```json
+{
+  "mcpServers": {
+    "synology": {
+      "command": "synology-mcp",
+      "env": {
+        "SYNOLOGY_HOST": "192.168.1.100",
+        "SYNOLOGY_PORT": "5000",
+        "SYNOLOGY_USER": "admin",
+        "SYNOLOGY_PASSWORD": "your_password"
+      }
+    }
+  }
+}
+```
+
+If you installed with `uv` in a virtual environment, use the full path:
+
+```json
+{
+  "mcpServers": {
+    "synology": {
+      "command": "/path/to/venv/bin/synology-mcp"
+    }
+  }
+}
+```
+
+## Tool Reference
+
+### File Station
+
+| Tool | Description |
+|---|---|
+| `list_files` | List contents of a NAS folder with pagination and filtering |
+| `get_file_info` | Get metadata for one or more files/folders |
+| `list_shares` | List all shared folders |
+| `create_folder` | Create a new folder |
+| `rename_file` | Rename a file or folder |
+| `move_copy_files` | Move or copy files (async – returns a task ID) |
+| `check_copy_move_status` | Poll progress of a move/copy task |
+| `delete_files` | Delete files or folders (async – returns a task ID) |
+| `check_delete_status` | Poll progress of a delete task |
+| `search_files` | Search by filename pattern |
+| `get_download_link` | Generate a temporary download URL for a file |
+
+### Download Station
+
+| Tool | Description |
+|---|---|
+| `list_download_tasks` | List all tasks with progress and speed |
+| `create_download_task` | Add HTTP, FTP, magnet, or torrent URL |
+| `get_download_task_info` | Get detailed info for specific task IDs |
+| `pause_download_tasks` | Pause one or more tasks |
+| `resume_download_tasks` | Resume paused tasks |
+| `delete_download_tasks` | Remove tasks from the queue |
+| `get_download_station_info` | Version, config, and default folder |
+
+### DSM / System
+
+| Tool | Description |
+|---|---|
+| `get_system_info` | Model, hostname, DSM version, serial, uptime |
+| `get_system_utilization` | CPU, memory, network, and disk I/O stats |
+| `list_volumes` | Storage volumes with capacity and health |
+| `list_disks` | Physical disks with S.M.A.R.T. status |
+| `list_installed_packages` | All installed DSM packages |
+
+## Development
+
+```bash
+# Install dev dependencies
+uv pip install -e ".[dev]"
+
+# Run tests
+pytest
+
+# Lint
+ruff check src tests
+
+# Format
+ruff format src tests
+```
+
+## Project Structure
+
+```
+synology-mcp/
+├── src/
+│   └── synology_mcp/
+│       ├── __init__.py
+│       ├── client.py          # Async Synology DSM API client
+│       ├── server.py          # MCP server entry point
+│       └── tools/
+│           ├── filestation.py # File Station tools
+│           ├── downloadstation.py  # Download Station tools
+│           └── system.py      # DSM / System tools
+├── tests/
+│   └── test_client.py
+├── .env.example
+├── .gitignore
+├── pyproject.toml
+└── README.md
+```
+
+## License
+
+MIT
