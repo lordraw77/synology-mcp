@@ -50,7 +50,58 @@ SYNOLOGY_VERIFY_SSL=false   # true to verify TLS certificate
 
 > **Security note:** Never commit `.env` to version control. The file is already listed in `.gitignore`.
 
-## Running the server
+## AI agent (Claude)
+
+`agent.py` is a conversational AI agent powered by Claude Opus 4.7.  It starts
+the MCP server automatically, exposes all NAS tools to the model, and runs a
+streaming agentic loop — Claude can call multiple tools per turn to fulfil
+complex requests.
+
+```bash
+# Reads credentials from .env, ANTHROPIC_API_KEY from environment
+python agent.py
+
+# Explicit credentials
+python agent.py --nas 192.168.1.100 --user admin --password secret
+
+# Faster / cheaper model
+python agent.py --model claude-sonnet-4-6
+
+# Disable adaptive thinking (lower latency)
+python agent.py --no-thinking
+```
+
+Example session:
+
+```
+you » Show me the 10 largest files in /volume1/downloads
+nas  ⚙ list_files  {"folder_path": "/volume1/downloads", "limit": 100, "sort_by": "size", …}
+     ✓ {"files": [...], "total": 47}
+
+Here are the 10 largest files in /volume1/downloads:
+
+| # | Name                        | Size    |
+|---|----------------------------|---------|
+| 1 | ubuntu-22.04.iso            | 3.8 GB  |
+…
+
+you » delete the last 3 and free up space
+nas  Before I delete these files, please confirm …
+```
+
+Special commands at the prompt:
+
+| Command  | Action                              |
+|----------|-------------------------------------|
+| `/tools` | List all available NAS tools        |
+| `/usage` | Show session token / cache stats    |
+| `/clear` | Reset conversation history          |
+| `/help`  | Show command list                   |
+| `/exit`  | Quit                                |
+
+`ANTHROPIC_API_KEY` must be set in the environment (or in `.env`).
+
+## Running the MCP server directly
 
 ```bash
 synology-mcp
