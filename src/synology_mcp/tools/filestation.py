@@ -1,244 +1,249 @@
-"""File Station tools – browse, manage, and transfer files on the NAS."""
+"""File Station tools."""
 
 from __future__ import annotations
 
-import json
-from typing import TYPE_CHECKING
+from typing import Any
 
-if TYPE_CHECKING:
-    from mcp.server.fastmcp import FastMCP
+import mcp.types as types
 
-    from synology_mcp.client import SynologyClient
+from synology_mcp.client import get_client
+
+_API = "SYNO.FileStation"
+
+TOOLS: list[types.Tool] = [
+    types.Tool(
+        name="list_shares",
+        description="List all shared folders visible to the logged-in user.",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "limit": {"type": "integer", "description": "Max shares to return", "default": 100},
+                "offset": {"type": "integer", "description": "Zero-based offset", "default": 0},
+            },
+        },
+    ),
+    types.Tool(
+        name="list_files",
+        description=(
+            "List files and sub-folders inside a folder. "
+            "Returns file sizes for regular files but NOT for directories. "
+            "To get folder sizes use get_folder_size instead."
+        ),
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "folder_path": {"type": "string", "description": "Absolute path, e.g. /volume1/homes"},
+                "limit": {"type": "integer", "default": 100},
+                "offset": {"type": "integer", "default": 0},
+                "sort_by": {"type": "string", "enum": ["name", "size", "time", "crtime"], "default": "name"},
+                "sort_direction": {"type": "string", "enum": ["asc", "desc"], "default": "asc"},
+            },
+            "required": ["folder_path"],
+        },
+    ),
+    types.Tool(
+        name="get_file_info",
+        description="Return detailed metadata (size, timestamps, permissions) for one or more paths.",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Comma-separated absolute paths"},
+            },
+            "required": ["path"],
+        },
+    ),
+    types.Tool(
+        name="create_folder",
+        description="Create a new folder inside an existing folder.",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "folder_path": {"type": "string", "description": "Parent folder path"},
+                "name": {"type": "string", "description": "New folder name"},
+                "force_parent": {"type": "boolean", "description": "Create missing parents", "default": False},
+            },
+            "required": ["folder_path", "name"],
+        },
+    ),
+    types.Tool(
+        name="rename",
+        description="Rename a single file or folder.",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Absolute path of the item to rename"},
+                "name": {"type": "string", "description": "New name (filename only, not a full path)"},
+            },
+            "required": ["path", "name"],
+        },
+    ),
+    types.Tool(
+        name="delete",
+        description="Delete one or more files or folders.",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Comma-separated absolute paths"},
+                "recursive": {"type": "boolean", "description": "Delete folders recursively", "default": True},
+            },
+            "required": ["path"],
+        },
+    ),
+    types.Tool(
+        name="search_files",
+        description="Search for files matching a glob pattern inside a folder (recursive).",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "folder_path": {"type": "string", "description": "Root folder to search in"},
+                "pattern": {"type": "string", "description": "Glob pattern, e.g. *.pdf"},
+                "limit": {"type": "integer", "default": 100},
+                "offset": {"type": "integer", "default": 0},
+            },
+            "required": ["folder_path", "pattern"],
+        },
+    ),
+    types.Tool(
+        name="get_download_url",
+        description="Generate a temporary one-time download URL for a file.",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Absolute path of the file"},
+            },
+            "required": ["path"],
+        },
+    ),
+    types.Tool(
+        name="get_folder_size",
+        description=(
+            "Calculate the total size (bytes), number of files, and number of "
+            "sub-directories for one or more folders. "
+            "Use this tool whenever the user asks about folder weight, disk usage, "
+            "or how much space a directory occupies. "
+            "NOTE: list_files does NOT return folder sizes — always use this tool instead."
+        ),
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "path": {
+                    "type": "string",
+                    "description": "Comma-separated absolute folder paths, e.g. /volume1/photos,/volume1/video",
+                },
+                "timeout": {
+                    "type": "integer",
+                    "description": "Max seconds to wait for the size calculation (default 30)",
+                    "default": 30,
+                },
+            },
+            "required": ["path"],
+        },
+    ),
+]
 
 
-def register(mcp: FastMCP, client: SynologyClient) -> None:
-    """Register all File Station tools with the MCP server."""
+async def call(name: str, args: dict[str, Any]) -> Any:
+    c = get_client()
 
-    @mcp.tool()
-    async def list_files(
-        folder_path: str,
-        offset: int = 0,
-        limit: int = 100,
-        sort_by: str = "name",
-        sort_direction: str = "asc",
-        pattern: str = "",
-    ) -> str:
-        """List files and folders inside a directory on the NAS.
-
-        Args:
-            folder_path: Absolute path on the NAS, e.g. /volume1/photos
-            offset: Starting index for pagination.
-            limit: Maximum number of items to return (max 1000).
-            sort_by: Field to sort by: name | size | user | group | mtime | atime | ctime | posix.
-            sort_direction: asc or desc.
-            pattern: Glob filter, e.g. *.jpg (empty = all).
-        """
-        params: dict = {
-            "folder_path": folder_path,
-            "offset": offset,
-            "limit": min(limit, 1000),
-            "sort_by": sort_by,
-            "sort_direction": sort_direction,
-            "additional": "real_path,size,owner,time,perm,type",
-        }
-        if pattern:
-            params["pattern"] = pattern
-
-        data = await client.request("SYNO.FileStation.List", "list", 2, **params)
-        return json.dumps(data, indent=2)
-
-    @mcp.tool()
-    async def get_file_info(paths: list[str]) -> str:
-        """Retrieve detailed metadata for one or more files/folders.
-
-        Args:
-            paths: List of absolute NAS paths, e.g. ["/volume1/docs/report.pdf"].
-        """
-        data = await client.request(
-            "SYNO.FileStation.Info",
-            "getinfo",
-            2,
-            path=",".join(paths),
-            additional="real_path,size,owner,time,perm,type",
+    if name == "list_shares":
+        return await c.request(
+            api=f"{_API}.List", method="list_share", version=2,
+            limit=args.get("limit", 100),
+            offset=args.get("offset", 0),
+            additional="volume_status,quota",
         )
-        return json.dumps(data, indent=2)
 
-    @mcp.tool()
-    async def list_shares() -> str:
-        """List all accessible shared folders on the NAS."""
-        data = await client.request(
-            "SYNO.FileStation.List",
-            "list_share",
-            2,
-            additional="real_path,owner,time,perm",
+    if name == "list_files":
+        return await c.request(
+            api=f"{_API}.List", method="list", version=2,
+            folder_path=args["folder_path"],
+            limit=args.get("limit", 100),
+            offset=args.get("offset", 0),
+            sort_by=args.get("sort_by", "name"),
+            sort_direction=args.get("sort_direction", "asc"),
+            additional="size,time,perm,type",
         )
-        return json.dumps(data, indent=2)
 
-    @mcp.tool()
-    async def create_folder(folder_path: str, name: str) -> str:
-        """Create a new folder inside an existing directory.
-
-        Args:
-            folder_path: Parent directory, e.g. /volume1/photos.
-            name: Name of the new folder.
-        """
-        data = await client.request(
-            "SYNO.FileStation.CreateFolder",
-            "create",
-            2,
-            folder_path=folder_path,
-            name=name,
-            force_parent=False,
+    if name == "get_file_info":
+        return await c.request(
+            api=f"{_API}.List", method="getinfo", version=2,
+            path=args["path"],
+            additional="size,time,perm,type,real_path",
         )
-        return json.dumps(data, indent=2)
 
-    @mcp.tool()
-    async def rename_file(path: str, name: str) -> str:
-        """Rename a file or folder.
-
-        Args:
-            path: Absolute path of the item to rename.
-            name: New name (not a full path, just the filename).
-        """
-        data = await client.request(
-            "SYNO.FileStation.Rename",
-            "rename",
-            2,
-            path=path,
-            name=name,
-            additional="real_path,owner,time",
+    if name == "create_folder":
+        return await c.request(
+            api=f"{_API}.CreateFolder", method="create", version=2,
+            folder_path=args["folder_path"],
+            name=args["name"],
+            force_parent=str(args.get("force_parent", False)).lower(),
         )
-        return json.dumps(data, indent=2)
 
-    @mcp.tool()
-    async def move_copy_files(
-        paths: list[str],
-        dest_folder_path: str,
-        overwrite: bool = False,
-        remove_src: bool = True,
-    ) -> str:
-        """Move or copy files/folders to a destination directory.
-
-        This is an asynchronous NAS operation. The tool returns a task ID that
-        you can poll with check_copy_move_status.
-
-        Args:
-            paths: List of absolute source paths.
-            dest_folder_path: Absolute destination directory path.
-            overwrite: Overwrite existing files at the destination.
-            remove_src: True = move, False = copy.
-        """
-        data = await client.request(
-            "SYNO.FileStation.CopyMove",
-            "start",
-            3,
-            path=",".join(paths),
-            dest_folder_path=dest_folder_path,
-            overwrite=str(overwrite).lower(),
-            remove_src=str(remove_src).lower(),
+    if name == "rename":
+        return await c.request(
+            api=f"{_API}.Rename", method="rename", version=2,
+            path=args["path"],
+            name=args["name"],
         )
-        return json.dumps(data, indent=2)
 
-    @mcp.tool()
-    async def check_copy_move_status(task_id: str) -> str:
-        """Poll the status of a move/copy operation started by move_copy_files.
-
-        Args:
-            task_id: Task ID returned by move_copy_files.
-        """
-        data = await client.request(
-            "SYNO.FileStation.CopyMove",
-            "status",
-            3,
-            taskid=task_id,
+    if name == "delete":
+        return await c.request(
+            api=f"{_API}.Delete", method="delete", version=2,
+            path=args["path"],
+            recursive=str(args.get("recursive", True)).lower(),
         )
-        return json.dumps(data, indent=2)
 
-    @mcp.tool()
-    async def delete_files(paths: list[str], recursive: bool = True) -> str:
-        """Delete files or folders. Starts an async task; returns a task ID.
-
-        Args:
-            paths: List of absolute NAS paths to delete.
-            recursive: Delete folder contents recursively.
-        """
-        data = await client.request(
-            "SYNO.FileStation.Delete",
-            "start",
-            2,
-            path=",".join(paths),
-            recursive=str(recursive).lower(),
+    if name == "search_files":
+        start = await c.request(
+            api=f"{_API}.Search", method="start", version=2,
+            folder_path=args["folder_path"],
+            pattern=args["pattern"],
+            recursive=True,
         )
-        return json.dumps(data, indent=2)
-
-    @mcp.tool()
-    async def check_delete_status(task_id: str) -> str:
-        """Poll the status of a delete operation started by delete_files.
-
-        Args:
-            task_id: Task ID returned by delete_files.
-        """
-        data = await client.request(
-            "SYNO.FileStation.Delete",
-            "status",
-            2,
-            taskid=task_id,
+        return await c.request(
+            api=f"{_API}.Search", method="list", version=2,
+            taskid=start["taskid"],
+            limit=args.get("limit", 100),
+            offset=args.get("offset", 0),
+            additional="size,time,type",
         )
-        return json.dumps(data, indent=2)
 
-    @mcp.tool()
-    async def search_files(
-        folder_path: str,
-        pattern: str,
-        recursive: bool = True,
-        offset: int = 0,
-        limit: int = 100,
-    ) -> str:
-        """Search for files by name pattern within a directory.
-
-        This starts a search task and returns the task ID. Use
-        get_search_results to retrieve matches.
-
-        Args:
-            folder_path: Root directory for the search.
-            pattern: Glob or keyword pattern, e.g. *.mp4 or report.
-            recursive: Search subdirectories.
-            offset: Pagination offset.
-            limit: Maximum results to return.
-        """
-        start = await client.request(
-            "SYNO.FileStation.Search",
-            "start",
-            2,
-            folder_path=folder_path,
-            pattern=pattern,
-            recursive=str(recursive).lower(),
-        )
-        task_id = start.get("taskid", "")
-
-        results = await client.request(
-            "SYNO.FileStation.Search",
-            "list",
-            2,
-            taskid=task_id,
-            offset=offset,
-            limit=min(limit, 1000),
-            additional="real_path,size,owner,time,type",
-        )
-        return json.dumps({"taskid": task_id, **results}, indent=2)
-
-    @mcp.tool()
-    async def get_download_link(path: str) -> str:
-        """Generate a temporary download link for a file.
-
-        Args:
-            path: Absolute NAS path of the file to download.
-        """
-        data = await client.request(
-            "SYNO.FileStation.Download",
-            "download",
-            2,
-            path=path,
+    if name == "get_download_url":
+        return await c.request(
+            api=f"{_API}.Download", method="download", version=2,
+            path=args["path"],
             mode="open",
         )
-        return json.dumps({"url": f"{client.base_url}/webapi/entry.cgi?{data}"}, indent=2)
+
+    if name == "get_folder_size":
+        import asyncio as _asyncio
+
+        start = await c.request(
+            api=f"{_API}.DirSize", method="start", version=1,
+            path=args["path"],
+        )
+        taskid = start["taskid"]
+        timeout = int(args.get("timeout", 30))
+        status: dict[str, Any] = {}
+        for _ in range(timeout):
+            await _asyncio.sleep(1)
+            status = await c.request(
+                api=f"{_API}.DirSize", method="status", version=1,
+                taskid=taskid,
+            )
+            if status.get("finished"):
+                break
+        # Clean up the async task regardless of whether it finished
+        try:
+            await c.request(api=f"{_API}.DirSize", method="stop", version=1, taskid=taskid)
+        except Exception:  # noqa: BLE001
+            pass
+        return {
+            "path": args["path"],
+            "finished": status.get("finished", False),
+            "total_size": status.get("total_size", 0),
+            "num_dir": status.get("num_dir", 0),
+            "num_file": status.get("num_file", 0),
+        }
+
+    raise ValueError(f"Unknown File Station tool: {name}")

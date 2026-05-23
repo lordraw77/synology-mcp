@@ -1,1 +1,1 @@
-"""Tool registration modules for each Synology service."""
+"""Tool modules for the Synology MCP server."""

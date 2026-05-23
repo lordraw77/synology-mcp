@@ -1,246 +1,399 @@
 # synology-mcp
 
-An [MCP (Model Context Protocol)](https://modelcontextprotocol.io) server that connects Claude and other AI assistants to a **Synology NAS** running DSM 6 or 7.
+Model Context Protocol (MCP) server that exposes Synology NAS functionality to
+any MCP-compatible client (Claude Desktop, Claude Code, etc.).
 
-## Features
-
-| Service | Tools |
+| Property | Value |
 |---|---|
-| **File Station** | List files, get metadata, create folders, rename, move/copy, delete, search |
-| **Download Station** | List tasks, add downloads (HTTP/FTP/magnet/torrent), pause, resume, delete |
-| **DSM / System** | System info, CPU/memory/network utilization, volumes, disks, packages |
+| Transport | **stdio** — JSON-RPC 2.0 framing handled by the `mcp` library |
+| Protocol | **MCP 2024-11-05** |
+| Auth | DSM credentials loaded from `.env` via `python-dotenv` |
+| Python | ≥ 3.11 |
 
-## Requirements
+---
 
-- Python 3.11+
-- Synology NAS with DSM 6.x or 7.x
-- A DSM user with permissions for File Station and/or Download Station
-- `uv` or `pip` for package management
+## Tools reference
+
+### Multi-NAS
+| Tool | Description |
+|---|---|
+| `list_nas` | List all configured NAS devices (name, host, which is default) |
+
+### File Station
+| Tool | Description |
+|---|---|
+| `list_shares` | List all shared folders |
+| `list_files` | List files and sub-folders in a path (paginated) |
+| `get_file_info` | Detailed metadata for one or more paths |
+| `create_folder` | Create a new folder |
+| `rename` | Rename a file or folder |
+| `delete` | Delete files or folders |
+| `search_files` | Search by glob pattern inside a folder |
+| `get_download_url` | Generate a temporary one-time download URL |
+| `get_folder_size` | Calculate total size, file count, and sub-directory count for one or more folders (uses `SYNO.FileStation.DirSize`) |
+
+### Download Station
+| Tool | Description |
+|---|---|
+| `list_tasks` | List all download tasks with transfer stats |
+| `get_task_info` | Detailed info for specific task IDs |
+| `create_task` | Add a new task (HTTP, FTP, magnet, ed2k) |
+| `pause_task` | Pause running tasks |
+| `resume_task` | Resume paused tasks |
+| `delete_task` | Delete tasks |
+| `get_download_station_info` | Download Station version and schedule |
+| `get_download_station_config` | General DS configuration |
+
+### System
+| Tool | Description |
+|---|---|
+| `get_dsm_info` | DSM version, model, serial, uptime |
+| `get_storage_info` | Volume and storage pool health |
+| `get_network_info` | Network interface configuration |
+| `get_system_utilization` | Real-time CPU, memory, network, disk metrics |
+| `list_packages` | Installed DSM packages |
+| `list_users` | Local DSM user accounts |
+| `get_quota` | Disk quota settings |
+
+### Task Scheduler
+| Tool | Description |
+|---|---|
+| `list_tasks` | List all scheduled tasks |
+| `get_task_output` | Last execution log of a task |
+| `run_task` | Trigger immediate execution of a task |
+| `set_task_enabled` | Enable or disable a task |
+| `delete_task` | Delete one or more tasks |
+
+### Log Center
+| Tool | Description |
+|---|---|
+| `get_logs` | Query system event logs (filter by keyword, level, date) |
+| `get_connection_logs` | File access and connection logs |
+| `clear_logs` | Clear all system logs (irreversible) |
+
+### Power Management
+| Tool | Description |
+|---|---|
+| `shutdown_nas` | Shut down the NAS |
+| `reboot_nas` | Reboot the NAS |
+| `hibernate_nas` | Put drives into hibernation |
+| `get_power_schedule` | Return auto power-on/off schedule |
+
+### Container Manager (Docker)
+| Tool | Description |
+|---|---|
+| `list_containers` | List all containers (running and stopped) |
+| `get_container` | Detailed info for a container |
+| `start_container` | Start a stopped container |
+| `stop_container` | Stop a running container |
+| `restart_container` | Restart a container |
+| `get_container_logs` | stdout/stderr log of a container |
+| `list_images` | List Docker images |
+| `delete_image` | Delete a Docker image |
+| `list_projects` | List Docker Compose projects |
+| `set_project_state` | Start or stop a Compose project |
+
+### Virtual Machine Manager
+| Tool | Description |
+|---|---|
+| `list_vms` | List all virtual machines |
+| `get_vm` | Detailed info for a VM |
+| `poweron_vm` | Power on a VM |
+| `shutdown_vm` | Graceful shutdown of a VM |
+| `poweroff_vm` | Force power off a VM |
+| `list_vm_snapshots` | List snapshots for a VM |
+| `create_vm_snapshot` | Create a VM snapshot |
+| `delete_vm_snapshot` | Delete a VM snapshot |
+
+### Shared Folder Management
+| Tool | Description |
+|---|---|
+| `list_shared_folders` | List all shared folders with quota info |
+| `get_shared_folder` | Detailed configuration of a shared folder |
+| `create_shared_folder` | Create a new shared folder |
+| `delete_shared_folder` | Delete a shared folder (irreversible) |
+| `get_folder_permissions` | List user/group permissions on a folder |
+| `set_folder_permissions` | Set read/write/no-access permissions |
+
+### User & Group Management
+| Tool | Description |
+|---|---|
+| `create_user` | Create a new local DSM user |
+| `delete_user` | Delete a user |
+| `update_user` | Modify password, email, description, expiry |
+| `set_user_enabled` | Enable or disable a user account |
+| `list_groups` | List all local groups |
+| `create_group` | Create a new group |
+| `delete_group` | Delete a group |
+| `set_group_members` | Set the member list of a group |
+
+### Sharing Links (File Station)
+| Tool | Description |
+|---|---|
+| `list_sharing_links` | List all public sharing links |
+| `get_sharing_link_info` | Details of a specific link |
+| `create_sharing_link` | Create a public link (with optional password and expiry) |
+| `delete_sharing_links` | Delete one or more links |
+| `clear_invalid_sharing_links` | Remove all expired/invalid links |
+
+---
 
 ## Installation
 
+### 1. Clone and install
+
 ```bash
-# Clone and enter the repo
 git clone <repo-url>
 cd synology-mcp
 
-# Install with uv (recommended)
-uv pip install -e .
+# recommended: create a virtual environment
+python -m venv .venv
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
 
-# Or with pip
 pip install -e .
 ```
 
-## Configuration
-
-Copy `.env.example` to `.env` and fill in your NAS credentials:
+### 2. Configure credentials
 
 ```bash
 cp .env.example .env
 ```
 
-```env
-SYNOLOGY_HOST=192.168.1.100
-SYNOLOGY_PORT=5000          # 5001 for HTTPS
+#### Single NAS (simple)
+
+Edit `.env` and set the NAS connection and DSM credentials:
+
+```dotenv
+SYNOLOGY_HOST=192.168.1.1
+SYNOLOGY_PORT=5001
+SYNOLOGY_HTTPS=true
+SYNOLOGY_VERIFY_SSL=true    # set false for self-signed certificates
 SYNOLOGY_USER=admin
 SYNOLOGY_PASSWORD=your_password
-SYNOLOGY_SECURE=false       # true to use HTTPS
-SYNOLOGY_VERIFY_SSL=false   # true to verify TLS certificate
 ```
 
-> **Security note:** Never commit `.env` to version control. The file is already listed in `.gitignore`.
+#### Multiple NAS devices
 
-## AI agent (Claude)
+Create a JSON config file (see `nas_config.json.example`):
 
-`agent.py` is a conversational AI agent powered by Claude Opus 4.7.  It starts
-the MCP server automatically, exposes all NAS tools to the model, and runs a
-streaming agentic loop — Claude can call multiple tools per turn to fulfil
-complex requests.
+```json
+{
+  "home": {
+    "host": "192.168.1.1",
+    "port": 5001,
+    "https": true,
+    "verify_ssl": false,
+    "user": "admin",
+    "password": "secret"
+  },
+  "backup": {
+    "host": "10.0.0.2",
+    "port": 5001,
+    "https": true,
+    "verify_ssl": true,
+    "user": "admin",
+    "password": "secret2"
+  }
+}
+```
+
+Then point `.env` to it:
+
+```dotenv
+NAS_CONFIG=/absolute/path/to/nas_config.json
+```
+
+When `NAS_CONFIG` is set, the `SYNOLOGY_*` variables are ignored.
+
+Every tool gains an optional `nas` parameter (`"home"`, `"backup"`, …).
+The first entry in the JSON file is the default when `nas` is omitted.
+A dedicated `list_nas` tool returns all configured devices.
+
+> **Security note:** Neither `.env` nor `nas_config.json` should ever be
+> committed to version control — both contain plaintext passwords.
+
+### 3. Verify the server starts
 
 ```bash
-# Reads credentials from .env, ANTHROPIC_API_KEY from environment
+# if installed via pip install -e .
+synology-mcp
+
+# or run directly without installation
+python -m synology_mcp.server
+```
+
+The server prints nothing on startup (stdio transport — all I/O is JSON-RPC).
+A `SynologyError` on the first tool call means the credentials are wrong.
+
+---
+
+## Connecting to Claude Desktop
+
+Add this block to `claude_desktop_config.json`
+(`~/Library/Application Support/Claude/claude_desktop_config.json` on macOS):
+
+```json
+{
+  "mcpServers": {
+    "synology": {
+      "command": "/absolute/path/to/.venv/bin/synology-mcp"
+    }
+  }
+}
+```
+
+---
+
+## Connecting to Claude Code (CLI)
+
+```bash
+claude mcp add synology -- /absolute/path/to/.venv/bin/synology-mcp
+```
+
+Or add it manually to `.claude/settings.json`:
+
+```json
+{
+  "mcpServers": {
+    "synology": {
+      "command": "/absolute/path/to/.venv/bin/synology-mcp",
+      "args": []
+    }
+  }
+}
+```
+
+---
+
+## AI Agent
+
+`synology-agent` is an interactive CLI that connects an LLM to the MCP server.
+It maintains multi-turn context and automatically calls NAS tools when the
+model requests them.
+
+### Supported providers
+
+| Provider | `AI_PROVIDER` | Required env vars |
+|---|---|---|
+| OpenRouter | `openrouter` | `OPENROUTER_API_KEY` |
+| Groq | `groq` | `GROQ_API_KEY` |
+| Google Gemini | `gemini` | `GEMINI_API_KEY` |
+| Cloudflare AI | `cloudflare` | `CLOUDFLARE_API_KEY`, `CLOUDFLARE_ACCOUNT_ID` |
+| Cerebras | `cerebras` | `CEREBRAS_API_KEY` |
+| Mistral | `mistral` | `MISTRAL_API_KEY` |
+| Ollama (local) | `ollama` | *(none — set `OLLAMA_BASE_URL` if not localhost)* |
+
+All providers use the OpenAI-compatible chat completion API.
+
+### Default models
+
+| Provider | Default model |
+|---|---|
+| openrouter | `openai/gpt-4o-mini` |
+| groq | `llama-3.3-70b-versatile` |
+| gemini | `gemini-2.0-flash` |
+| cloudflare | `@cf/meta/llama-3.3-70b-instruct-fp8-fast` |
+| cerebras | `llama-3.3-70b` |
+| mistral | `mistral-small-latest` |
+| ollama | `llama3.2` |
+
+Override with `AI_MODEL=<model-id>` in `.env`.
+
+### Running the agent
+
+```bash
+# if installed:
+synology-agent
+
+# or directly without installation:
 python agent.py
-
-# Explicit credentials
-python agent.py --nas 192.168.1.100 --user admin --password secret
-
-# Faster / cheaper model
-python agent.py --model claude-sonnet-4-6
-
-# Disable adaptive thinking (lower latency)
-python agent.py --no-thinking
 ```
 
 Example session:
 
 ```
-you » Show me the 10 largest files in /volume1/downloads
-nas  ⚙ list_files  {"folder_path": "/volume1/downloads", "limit": 100, "sort_by": "size", …}
-     ✓ {"files": [...], "total": 47}
+Synology AI Agent  |  provider=groq  model=llama-3.3-70b-versatile
+Type your request, or 'exit' / Ctrl-C to quit.
 
-Here are the 10 largest files in /volume1/downloads:
+You: show me all running Docker containers
+  [tool] list_containers({})
+Assistant: 3 containers are running: nginx (up 4 days), homeassistant (up 12 hours), portainer (up 4 days).
 
-| # | Name                        | Size    |
-|---|----------------------------|---------|
-| 1 | ubuntu-22.04.iso            | 3.8 GB  |
-…
+You: restart homeassistant
+  [tool] restart_container({"name": "homeassistant"})
+Assistant: Container homeassistant restarted successfully.
 
-you » delete the last 3 and free up space
-nas  Before I delete these files, please confirm …
+You: are there any error-level log entries today?
+  [tool] get_logs({"level": "error", "date_from": "2025-05-23"})
+Assistant: 2 error entries found: ...
 ```
 
-Special commands at the prompt:
+### Architecture
 
-| Command  | Action                              |
-|----------|-------------------------------------|
-| `/tools` | List all available NAS tools        |
-| `/usage` | Show session token / cache stats    |
-| `/clear` | Reset conversation history          |
-| `/help`  | Show command list                   |
-| `/exit`  | Quit                                |
-
-`ANTHROPIC_API_KEY` must be set in the environment (or in `.env`).
-
-## Running the MCP server directly
-
-```bash
-synology-mcp
-# or
-python -m synology_mcp.server
+```
+synology-agent (CLI)
+  ├─ AsyncOpenAI  ──────► chosen provider (OpenAI-compatible API)
+  └─ MCP ClientSession ─► synology-mcp (subprocess, stdio)
+                              └─ Synology DSM WebAPI (httpx)
 ```
 
-## Connecting to Claude Desktop
+The MCP server is spawned as a subprocess; no separate process needs to be
+running before you start the agent.
 
-Add the server to `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS) or the equivalent path on your OS:
-
-```json
-{
-  "mcpServers": {
-    "synology": {
-      "command": "synology-mcp",
-      "env": {
-        "SYNOLOGY_HOST": "192.168.1.100",
-        "SYNOLOGY_PORT": "5000",
-        "SYNOLOGY_USER": "admin",
-        "SYNOLOGY_PASSWORD": "your_password"
-      }
-    }
-  }
-}
-```
-
-If you installed with `uv` in a virtual environment, use the full path:
-
-```json
-{
-  "mcpServers": {
-    "synology": {
-      "command": "/path/to/venv/bin/synology-mcp"
-    }
-  }
-}
-```
-
-## Tool Reference
-
-### File Station
-
-| Tool | Description |
-|---|---|
-| `list_files` | List contents of a NAS folder with pagination and filtering |
-| `get_file_info` | Get metadata for one or more files/folders |
-| `list_shares` | List all shared folders |
-| `create_folder` | Create a new folder |
-| `rename_file` | Rename a file or folder |
-| `move_copy_files` | Move or copy files (async – returns a task ID) |
-| `check_copy_move_status` | Poll progress of a move/copy task |
-| `delete_files` | Delete files or folders (async – returns a task ID) |
-| `check_delete_status` | Poll progress of a delete task |
-| `search_files` | Search by filename pattern |
-| `get_download_link` | Generate a temporary download URL for a file |
-
-### Download Station
-
-| Tool | Description |
-|---|---|
-| `list_download_tasks` | List all tasks with progress and speed |
-| `create_download_task` | Add HTTP, FTP, magnet, or torrent URL |
-| `get_download_task_info` | Get detailed info for specific task IDs |
-| `pause_download_tasks` | Pause one or more tasks |
-| `resume_download_tasks` | Resume paused tasks |
-| `delete_download_tasks` | Remove tasks from the queue |
-| `get_download_station_info` | Version, config, and default folder |
-
-### DSM / System
-
-| Tool | Description |
-|---|---|
-| `get_system_info` | Model, hostname, DSM version, serial, uptime |
-| `get_system_utilization` | CPU, memory, network, and disk I/O stats |
-| `list_volumes` | Storage volumes with capacity and health |
-| `list_disks` | Physical disks with S.M.A.R.T. status |
-| `list_installed_packages` | All installed DSM packages |
+---
 
 ## Development
 
-```bash
-# Install dev dependencies
-uv pip install -e ".[dev]"
-
-# Run unit tests (no NAS required – uses HTTP mocks)
-pytest
-
-# Lint / format
-ruff check src tests
-ruff format src tests
-```
-
-## Integration test agent
-
-`tests/test_agent.py` is a standalone smoke-test script that starts the MCP
-server as a child process, connects to it over stdio, and calls every
-registered tool against a real NAS.
-
-```bash
-# Reads credentials from .env
-python tests/test_agent.py
-
-# Or pass credentials inline
-python tests/test_agent.py --host 192.168.1.100 --user admin --password secret
-
-# List all tools without calling them
-python tests/test_agent.py --dry-run
-
-# Run a single tool with custom arguments
-python tests/test_agent.py --tool list_files --arg folder_path=/volume1/photos
-
-# Use a different root folder for File Station tests
-python tests/test_agent.py --root /volume1/homes/admin
-```
-
-The agent prints a coloured pass/fail line for each tool and exits with code
-`0` (all passed) or `1` (at least one failure).
-
-## Project Structure
+### Project layout
 
 ```
-synology-mcp/
-├── src/
-│   └── synology_mcp/
-│       ├── __init__.py
-│       ├── client.py          # Async Synology DSM API client
-│       ├── server.py          # MCP server entry point
-│       └── tools/
-│           ├── filestation.py # File Station tools
-│           ├── downloadstation.py  # Download Station tools
-│           └── system.py      # DSM / System tools
-├── tests/
-│   └── test_client.py
-├── .env.example
-├── .gitignore
-├── pyproject.toml
-└── README.md
+agent.py                          # direct-run launcher (adds src/ to sys.path)
+src/synology_mcp/
+├── __init__.py
+├── client.py                     # DSM WebAPI HTTP client (login, session, request)
+├── server.py                     # MCP Server + stdio transport
+├── agent.py                      # AI agent (provider registry, agentic loop)
+└── tools/
+    ├── __init__.py
+    ├── filestation.py            # SYNO.FileStation.*
+    ├── downloadstation.py        # SYNO.DownloadStation.*
+    ├── system.py                 # SYNO.DSM.Info, SYNO.Core.System.*
+    ├── taskscheduler.py          # SYNO.Core.TaskScheduler
+    ├── logcenter.py              # SYNO.Core.Log
+    ├── power.py                  # SYNO.Core.System (shutdown/reboot/hibernate)
+    ├── container.py              # SYNO.Docker.*
+    ├── virtualmachine.py         # SYNO.Virtualization.API.*
+    ├── sharedfolder.py           # SYNO.Core.Share.*
+    ├── usermgmt.py               # SYNO.Core.User, SYNO.Core.Group
+    └── sharinglinks.py           # SYNO.FileStation.Sharing
 ```
+
+### Adding a new tool module
+
+1. Create `src/synology_mcp/tools/mymodule.py` with:
+   - `TOOLS: list[types.Tool]` — list of tool definitions
+   - `async def call(name: str, args: dict) -> Any` — dispatcher
+2. Import the module and add it to `_MODULES` in `server.py`.
+
+### DSM API reference
+
+- [File Station API Guide](https://global.download.synology.com/download/Document/Software/DeveloperGuide/Package/FileStation/)
+- [Download Station API Guide](https://global.download.synology.com/download/Document/Software/DeveloperGuide/Package/DownloadStation/)
+- [DSM Login Web API Guide](https://global.download.synology.com/download/Document/Software/DeveloperGuide/Os/DSM/)
+
+---
+
+## Limitations and known issues
+
+- **Upload** is not supported: the DSM upload endpoint requires `multipart/form-data`,
+  which is not suitable for tool call payloads. Use the Synology Drive client or `curl`.
+- **Container Manager** and **Virtual Machine Manager** tools require the respective
+  packages to be installed on DSM; calls will return error 102 if the package is absent.
+- `search_files` starts a synchronous search task that may time out on very large
+  directories (DSM default: 30 s). Use `offset` + `limit` to paginate results.
+- Two-step verification (OTP/TOTP) is not supported.
+
+---
 
 ## License
 

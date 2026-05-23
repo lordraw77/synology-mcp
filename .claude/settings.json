@@ -3,7 +3,19 @@
     "allow": [
       "Bash(git init *)",
       "Bash(git add *)",
-      "Bash(git commit -m ' *)"
+      "Bash(git commit -m ' *)",
+      "Skill(claude-api)",
+      "Skill(claude-api:*)",
+      "Bash(pip install *)",
+      "Bash(python -c \"import anthropic; from anthropic.lib.tools.mcp import async_mcp_tool; print\\('OK', anthropic.__version__\\)\")",
+      "Bash(python3.11 --version)",
+      "Bash(python3.10 --version)",
+      "Bash(python -c \"import anthropic; print\\('anthropic', anthropic.__version__\\)\")",
+      "Bash(python -c ' *)",
+      "Bash(python -m py_compile src/synology_mcp/client.py src/synology_mcp/server.py src/synology_mcp/tools/filestation.py src/synology_mcp/tools/downloadstation.py src/synology_mcp/tools/system.py)",
+      "Bash(python -m py_compile src/synology_mcp/agent.py)",
+      "Bash(python -m py_compile src/synology_mcp/server.py src/synology_mcp/tools/taskscheduler.py src/synology_mcp/tools/logcenter.py src/synology_mcp/tools/power.py src/synology_mcp/tools/container.py src/synology_mcp/tools/virtualmachine.py src/synology_mcp/tools/sharedfolder.py src/synology_mcp/tools/usermgmt.py src/synology_mcp/tools/sharinglinks.py)",
+      "Bash(python -m py_compile src/synology_mcp/tools/filestation.py src/synology_mcp/agent.py)"
     ]
   }
 }

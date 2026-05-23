@@ -1,174 +1,145 @@
-"""Download Station tools – manage HTTP, FTP, BitTorrent, and magnet downloads."""
+"""Download Station tools."""
 
 from __future__ import annotations
 
-import json
-from typing import TYPE_CHECKING
+from typing import Any
 
-if TYPE_CHECKING:
-    from mcp.server.fastmcp import FastMCP
+import mcp.types as types
 
-    from synology_mcp.client import SynologyClient
+from synology_mcp.client import get_client
 
-# Map numeric status codes to human-readable strings
-_TASK_STATUS = {
-    "waiting": "waiting",
-    "downloading": "downloading",
-    "paused": "paused",
-    "finishing": "finishing",
-    "finished": "finished",
-    "hash_checking": "hash checking",
-    "seeding": "seeding",
-    "filehosting_waiting": "file-hosting waiting",
-    "extracting": "extracting",
-    "error": "error",
-}
+_TASK_API = "SYNO.DownloadStation.Task"
+_INFO_API = "SYNO.DownloadStation.Info"
+
+TOOLS: list[types.Tool] = [
+    types.Tool(
+        name="list_tasks",
+        description="List all download tasks with status and transfer statistics.",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "limit": {"type": "integer", "description": "Max tasks to return (-1 for all)", "default": 100},
+                "offset": {"type": "integer", "default": 0},
+            },
+        },
+    ),
+    types.Tool(
+        name="get_task_info",
+        description="Return detailed information about one or more tasks.",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "task_id": {"type": "string", "description": "Comma-separated task IDs"},
+            },
+            "required": ["task_id"],
+        },
+    ),
+    types.Tool(
+        name="create_task",
+        description="Add a new download task. Supports HTTP, FTP, magnet links, and ed2k links.",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "uri": {"type": "string", "description": "URL(s) to download — separate multiple with commas"},
+                "destination": {"type": "string", "description": "Destination folder (relative to DS default path)"},
+                "username": {"type": "string", "description": "Username for password-protected URLs"},
+                "auth_password": {"type": "string", "description": "Password for password-protected URLs"},
+            },
+            "required": ["uri"],
+        },
+    ),
+    types.Tool(
+        name="pause_task",
+        description="Pause one or more running download tasks.",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "task_id": {"type": "string", "description": "Comma-separated task IDs"},
+            },
+            "required": ["task_id"],
+        },
+    ),
+    types.Tool(
+        name="resume_task",
+        description="Resume one or more paused download tasks.",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "task_id": {"type": "string", "description": "Comma-separated task IDs"},
+            },
+            "required": ["task_id"],
+        },
+    ),
+    types.Tool(
+        name="delete_task",
+        description="Delete one or more download tasks.",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "task_id": {"type": "string", "description": "Comma-separated task IDs"},
+                "force_complete": {"type": "boolean", "description": "Delete even if still running", "default": True},
+            },
+            "required": ["task_id"],
+        },
+    ),
+    types.Tool(
+        name="get_download_station_info",
+        description="Return Download Station version and schedule configuration.",
+        inputSchema={"type": "object", "properties": {}},
+    ),
+    types.Tool(
+        name="get_download_station_config",
+        description="Return Download Station general configuration (default destination, speed limits, etc.).",
+        inputSchema={"type": "object", "properties": {}},
+    ),
+]
 
 
-def register(mcp: FastMCP, client: SynologyClient) -> None:
-    """Register all Download Station tools with the MCP server."""
+async def call(name: str, args: dict[str, Any]) -> Any:
+    c = get_client()
 
-    @mcp.tool()
-    async def list_download_tasks(
-        offset: int = 0,
-        limit: int = 100,
-    ) -> str:
-        """List all Download Station tasks with their current status and progress.
-
-        Args:
-            offset: Pagination offset.
-            limit: Maximum number of tasks to return (max 200).
-        """
-        data = await client.request(
-            "SYNO.DownloadStation.Task",
-            "list",
-            3,
-            offset=offset,
-            limit=min(limit, 200),
-            additional="detail,transfer,file,tracker,peer",
+    if name == "list_tasks":
+        return await c.request(
+            api=_TASK_API, method="list", version=3,
+            limit=args.get("limit", 100),
+            offset=args.get("offset", 0),
+            additional="detail,transfer,file",
         )
 
-        tasks = data.get("tasks", [])
-        enriched = []
-        for task in tasks:
-            transfer = task.get("additional", {}).get("transfer", {})
-            detail = task.get("additional", {}).get("detail", {})
-            size = task.get("size", 0)
-            downloaded = transfer.get("size_downloaded", 0)
-            progress = round(downloaded / size * 100, 1) if size else 0
-            enriched.append(
-                {
-                    "id": task.get("id"),
-                    "title": task.get("title"),
-                    "type": task.get("type"),
-                    "status": _TASK_STATUS.get(task.get("status", ""), task.get("status")),
-                    "size_bytes": size,
-                    "downloaded_bytes": downloaded,
-                    "progress_pct": progress,
-                    "speed_down": transfer.get("speed_download", 0),
-                    "speed_up": transfer.get("speed_upload", 0),
-                    "destination": detail.get("destination", ""),
-                    "created_time": detail.get("create_time", 0),
-                }
-            )
-
-        return json.dumps({"total": data.get("total", 0), "tasks": enriched}, indent=2)
-
-    @mcp.tool()
-    async def create_download_task(
-        uri: str,
-        destination: str = "",
-        username: str = "",
-        password: str = "",
-    ) -> str:
-        """Add a new download task to Download Station.
-
-        Supports HTTP, HTTPS, FTP, FTPS, magnet links, and .torrent file URLs.
-
-        Args:
-            uri: URL to download (HTTP/FTP/magnet link).
-            destination: Shared folder path on the NAS (e.g. downloads). Defaults to
-                the station's default download folder.
-            username: Optional credential for password-protected URLs.
-            password: Optional credential for password-protected URLs.
-        """
-        params: dict = {"uri": uri}
-        if destination:
-            params["destination"] = destination
-        if username:
-            params["username"] = username
-        if password:
-            params["password"] = password
-
-        data = await client.request("SYNO.DownloadStation.Task", "create", 3, **params)
-        return json.dumps({"success": True, "data": data}, indent=2)
-
-    @mcp.tool()
-    async def get_download_task_info(ids: list[str]) -> str:
-        """Get detailed information about specific download tasks.
-
-        Args:
-            ids: List of task IDs returned by list_download_tasks.
-        """
-        data = await client.request(
-            "SYNO.DownloadStation.Task",
-            "getinfo",
-            3,
-            id=",".join(ids),
-            additional="detail,transfer,file,tracker,peer",
+    if name == "get_task_info":
+        return await c.request(
+            api=_TASK_API, method="getinfo", version=3,
+            id=args["task_id"],
+            additional="detail,transfer,file",
         )
-        return json.dumps(data, indent=2)
 
-    @mcp.tool()
-    async def pause_download_tasks(ids: list[str]) -> str:
-        """Pause one or more active download tasks.
+    if name == "create_task":
+        params: dict[str, Any] = {"uri": args["uri"]}
+        if args.get("destination"):
+            params["destination"] = args["destination"]
+        if args.get("username"):
+            params["username"] = args["username"]
+        if args.get("auth_password"):
+            params["password"] = args["auth_password"]
+        return await c.request(api=_TASK_API, method="create", version=3, **params)
 
-        Args:
-            ids: List of task IDs to pause.
-        """
-        data = await client.request(
-            "SYNO.DownloadStation.Task",
-            "pause",
-            3,
-            id=",".join(ids),
+    if name == "pause_task":
+        return await c.request(api=_TASK_API, method="pause", version=3, id=args["task_id"])
+
+    if name == "resume_task":
+        return await c.request(api=_TASK_API, method="resume", version=3, id=args["task_id"])
+
+    if name == "delete_task":
+        return await c.request(
+            api=_TASK_API, method="delete", version=3,
+            id=args["task_id"],
+            force_complete=str(args.get("force_complete", True)).lower(),
         )
-        return json.dumps(data, indent=2)
 
-    @mcp.tool()
-    async def resume_download_tasks(ids: list[str]) -> str:
-        """Resume one or more paused download tasks.
+    if name == "get_download_station_info":
+        return await c.request(api=_INFO_API, method="getinfo", version=1)
 
-        Args:
-            ids: List of task IDs to resume.
-        """
-        data = await client.request(
-            "SYNO.DownloadStation.Task",
-            "resume",
-            3,
-            id=",".join(ids),
-        )
-        return json.dumps(data, indent=2)
+    if name == "get_download_station_config":
+        return await c.request(api=_INFO_API, method="getconfig", version=1)
 
-    @mcp.tool()
-    async def delete_download_tasks(ids: list[str], force: bool = False) -> str:
-        """Delete download tasks from Download Station.
-
-        Args:
-            ids: List of task IDs to delete.
-            force: Delete the task even if it is currently downloading.
-        """
-        data = await client.request(
-            "SYNO.DownloadStation.Task",
-            "delete",
-            3,
-            id=",".join(ids),
-            force_complete=str(force).lower(),
-        )
-        return json.dumps(data, indent=2)
-
-    @mcp.tool()
-    async def get_download_station_info() -> str:
-        """Retrieve Download Station version and configuration (default destination, etc.)."""
-        data = await client.request("SYNO.DownloadStation.Info", "getinfo", 3)
-        config = await client.request("SYNO.DownloadStation.Info", "getconfig", 3)
-        return json.dumps({"info": data, "config": config}, indent=2)
+    raise ValueError(f"Unknown Download Station tool: {name}")

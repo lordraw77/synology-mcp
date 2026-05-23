@@ -1,13 +1,16 @@
+# Secrets — never commit
+.env
+nas_config.json
+
 # Python
 __pycache__/
 *.py[cod]
-*$py.class
+*.pyo
 *.so
-.Python
-build/
-dist/
 *.egg-info/
 *.egg
+dist/
+build/
 .eggs/
 
 # Virtual environments
@@ -16,32 +19,27 @@ venv/
 env/
 ENV/
 
-# Environment / secrets
-.env
-.env.local
-.env.*.local
-
-# Testing / coverage
-.pytest_cache/
-.coverage
-coverage.xml
-htmlcov/
-.tox/
-
-# Type checking
-.mypy_cache/
-.ruff_cache/
-
-# IDEs
+# IDE
 .vscode/
 .idea/
 *.swp
 *.swo
+*~
 
 # OS
 .DS_Store
 Thumbs.db
 
-# Distribution
-*.whl
-*.tar.gz
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+
+# Type checkers
+.mypy_cache/
+.pyright/
+.ruff_cache/
+
+# Docker
+*.tar

@@ -1,0 +1,18 @@
+{
+  "home": {
+    "host": "192.168.1.1",
+    "port": 5001,
+    "https": true,
+    "verify_ssl": false,
+    "user": "admin",
+    "password": "your_password"
+  },
+  "backup": {
+    "host": "10.0.0.2",
+    "port": 5001,
+    "https": true,
+    "verify_ssl": true,
+    "user": "admin",
+    "password": "your_password"
+  }
+}
