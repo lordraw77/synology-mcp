@@ -12,7 +12,6 @@ dependencies = [
 
 [project.scripts]
 synology-mcp = "synology_mcp.server:main"
-synology-agent = "synology_mcp.agent:main"
 
 [build-system]
 requires = ["hatchling"]

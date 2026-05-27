@@ -24,12 +24,12 @@ and more.
 
 ```bash
 docker run -i --rm \
-  -e SYNOLOGY_HOST=192.168.1.1 \
-  -e SYNOLOGY_PORT=5001 \
-  -e SYNOLOGY_HTTPS=true \
-  -e SYNOLOGY_VERIFY_SSL=false \
-  -e SYNOLOGY_USER=admin \
-  -e SYNOLOGY_PASSWORD=secret \
+  -e SYNOLOGY_MCP_HOST=192.168.1.1 \
+  -e SYNOLOGY_MCP_PORT=5001 \
+  -e SYNOLOGY_MCP_HTTPS=true \
+  -e SYNOLOGY_MCP_VERIFY_SSL=false \
+  -e SYNOLOGY_MCP_USER=admin \
+  -e SYNOLOGY_MCP_PASSWORD=secret \
   lordraw/synology-mcp
 ```
 
@@ -63,7 +63,7 @@ Create `/path/to/nas_config.json`:
 ```bash
 docker run -i --rm \
   -v /path/to/nas_config.json:/config/nas_config.json:ro \
-  -e NAS_CONFIG=/config/nas_config.json \
+  -e SYNOLOGY_MCP_NAS_CONFIG=/config/nas_config.json \
   lordraw/synology-mcp
 ```
 
@@ -84,12 +84,12 @@ Add to `claude_desktop_config.json`
     "synology": {
       "command": "docker",
       "args": ["run", "-i", "--rm",
-               "-e", "SYNOLOGY_HOST=192.168.1.1",
-               "-e", "SYNOLOGY_PORT=5001",
-               "-e", "SYNOLOGY_HTTPS=true",
-               "-e", "SYNOLOGY_VERIFY_SSL=false",
-               "-e", "SYNOLOGY_USER=admin",
-               "-e", "SYNOLOGY_PASSWORD=secret",
+               "-e", "SYNOLOGY_MCP_HOST=192.168.1.1",
+               "-e", "SYNOLOGY_MCP_PORT=5001",
+               "-e", "SYNOLOGY_MCP_HTTPS=true",
+               "-e", "SYNOLOGY_MCP_VERIFY_SSL=false",
+               "-e", "SYNOLOGY_MCP_USER=admin",
+               "-e", "SYNOLOGY_MCP_PASSWORD=secret",
                "lordraw/synology-mcp"]
     }
   }
@@ -100,9 +100,9 @@ Add to `claude_desktop_config.json`
 
 ```bash
 claude mcp add synology -- docker run -i --rm \
-  -e SYNOLOGY_HOST=192.168.1.1 \
-  -e SYNOLOGY_USER=admin \
-  -e SYNOLOGY_PASSWORD=secret \
+  -e SYNOLOGY_MCP_HOST=192.168.1.1 \
+  -e SYNOLOGY_MCP_USER=admin \
+  -e SYNOLOGY_MCP_PASSWORD=secret \
   lordraw/synology-mcp
 ```
 

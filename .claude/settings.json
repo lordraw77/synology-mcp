@@ -15,7 +15,10 @@
       "Bash(python -m py_compile src/synology_mcp/client.py src/synology_mcp/server.py src/synology_mcp/tools/filestation.py src/synology_mcp/tools/downloadstation.py src/synology_mcp/tools/system.py)",
       "Bash(python -m py_compile src/synology_mcp/agent.py)",
       "Bash(python -m py_compile src/synology_mcp/server.py src/synology_mcp/tools/taskscheduler.py src/synology_mcp/tools/logcenter.py src/synology_mcp/tools/power.py src/synology_mcp/tools/container.py src/synology_mcp/tools/virtualmachine.py src/synology_mcp/tools/sharedfolder.py src/synology_mcp/tools/usermgmt.py src/synology_mcp/tools/sharinglinks.py)",
-      "Bash(python -m py_compile src/synology_mcp/tools/filestation.py src/synology_mcp/agent.py)"
+      "Bash(python -m py_compile src/synology_mcp/tools/filestation.py src/synology_mcp/agent.py)",
+      "Bash(make version *)",
+      "Bash(make build *)",
+      "Bash(make push *)"
     ]
   }
 }

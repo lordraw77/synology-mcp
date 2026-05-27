@@ -2,16 +2,16 @@
 
 Multi-NAS support
 -----------------
-Set NAS_CONFIG=/path/to/nas_config.json in .env to manage multiple NAS devices.
-The JSON file maps a short name to connection settings:
+Set SYNOLOGY_MCP_NAS_CONFIG=/path/to/nas_config.json in .env to manage
+multiple NAS devices.  The JSON file maps a short name to connection settings:
 
     {
-        "home":   {"host": "192.168.1.1", "port": 5001, "user": "admin", "password": "..."},
-        "backup": {"host": "10.0.0.2",    "port": 5001, "user": "admin", "password": "..."}
+        "home":   {"host": "192.168.1.1", "port": 5001, "user": "...", "password": "..."},
+        "backup": {"host": "10.0.0.2",    "port": 5001, "user": "...", "password": "..."}
     }
 
-When NAS_CONFIG is not set, the single-NAS fallback reads SYNOLOGY_* env vars
-and registers it under the name "default".
+When SYNOLOGY_MCP_NAS_CONFIG is not set, the single-NAS fallback reads
+SYNOLOGY_MCP_* env vars and registers the device under the name "default".
 
 Tools receive a 'nas' argument (injected automatically by server.py when more
 than one NAS is configured).  server.py calls set_current_nas() before
@@ -68,11 +68,11 @@ class SynologyClient:
     def __init__(
         self,
         host: str,
+        user: str,
+        password: str,
         port: int = 5001,
         https: bool = True,
         verify_ssl: bool = True,
-        user: str = "",
-        password: str = "",
     ) -> None:
         scheme = "https" if https else "http"
         self._base = f"{scheme}://{host}:{port}/webapi"
@@ -147,7 +147,7 @@ _current_nas: contextvars.ContextVar[str | None] = contextvars.ContextVar("curre
 def _load_config() -> None:
     global _default_nas
 
-    config_path = os.environ.get("NAS_CONFIG", "").strip()
+    config_path = os.environ.get("SYNOLOGY_MCP_NAS_CONFIG", "").strip()
     if config_path:
         data: dict[str, Any] = json.loads(Path(config_path).read_text())
         for name, cfg in data.items():
@@ -161,14 +161,14 @@ def _load_config() -> None:
             )
         _default_nas = next(iter(_registry))
     else:
-        # Backward-compat: single NAS from SYNOLOGY_* env vars
+        # Backward-compat: single NAS from SYNOLOGY_MCP_* env vars
         _registry["default"] = SynologyClient(
-            host=os.environ["SYNOLOGY_HOST"],
-            port=int(os.environ.get("SYNOLOGY_PORT", "5001")),
-            https=os.environ.get("SYNOLOGY_HTTPS", "true").lower() != "false",
-            verify_ssl=os.environ.get("SYNOLOGY_VERIFY_SSL", "true").lower() != "false",
-            user=os.environ["SYNOLOGY_USER"],
-            password=os.environ["SYNOLOGY_PASSWORD"],
+            host=os.environ["SYNOLOGY_MCP_HOST"],
+            port=int(os.environ.get("SYNOLOGY_MCP_PORT", "5001")),
+            https=os.environ.get("SYNOLOGY_MCP_HTTPS", "true").lower() != "false",
+            verify_ssl=os.environ.get("SYNOLOGY_MCP_VERIFY_SSL", "true").lower() != "false",
+            user=os.environ["SYNOLOGY_MCP_USER"],
+            password=os.environ["SYNOLOGY_MCP_PASSWORD"],
         )
         _default_nas = "default"
 

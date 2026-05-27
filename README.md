@@ -164,12 +164,12 @@ cp .env.example .env
 Edit `.env` and set the NAS connection and DSM credentials:
 
 ```dotenv
-SYNOLOGY_HOST=192.168.1.1
-SYNOLOGY_PORT=5001
-SYNOLOGY_HTTPS=true
-SYNOLOGY_VERIFY_SSL=true    # set false for self-signed certificates
-SYNOLOGY_USER=admin
-SYNOLOGY_PASSWORD=your_password
+SYNOLOGY_MCP_HOST=192.168.1.1
+SYNOLOGY_MCP_PORT=5001
+SYNOLOGY_MCP_HTTPS=true
+SYNOLOGY_MCP_VERIFY_SSL=true    # set false for self-signed certificates
+SYNOLOGY_MCP_USER=admin
+SYNOLOGY_MCP_PASSWORD=your_password
 ```
 
 #### Multiple NAS devices
@@ -200,10 +200,10 @@ Create a JSON config file (see `nas_config.json.example`):
 Then point `.env` to it:
 
 ```dotenv
-NAS_CONFIG=/absolute/path/to/nas_config.json
+SYNOLOGY_MCP_NAS_CONFIG=/absolute/path/to/nas_config.json
 ```
 
-When `NAS_CONFIG` is set, the `SYNOLOGY_*` variables are ignored.
+When `SYNOLOGY_MCP_NAS_CONFIG` is set, the `SYNOLOGY_MCP_HOST/USER/PASSWORD` variables are ignored.
 
 Every tool gains an optional `nas` parameter (`"home"`, `"backup"`, …).
 The first entry in the JSON file is the default when `nas` is omitted.
@@ -273,15 +273,15 @@ model requests them.
 
 ### Supported providers
 
-| Provider | `AI_PROVIDER` | Required env vars |
+| Provider | `SYNOLOGY_MCP_AI_PROVIDER` | Required env vars |
 |---|---|---|
-| OpenRouter | `openrouter` | `OPENROUTER_API_KEY` |
-| Groq | `groq` | `GROQ_API_KEY` |
-| Google Gemini | `gemini` | `GEMINI_API_KEY` |
-| Cloudflare AI | `cloudflare` | `CLOUDFLARE_API_KEY`, `CLOUDFLARE_ACCOUNT_ID` |
-| Cerebras | `cerebras` | `CEREBRAS_API_KEY` |
-| Mistral | `mistral` | `MISTRAL_API_KEY` |
-| Ollama (local) | `ollama` | *(none — set `OLLAMA_BASE_URL` if not localhost)* |
+| OpenRouter | `openrouter` | `SYNOLOGY_MCP_OPENROUTER_API_KEY` |
+| Groq | `groq` | `SYNOLOGY_MCP_GROQ_API_KEY` |
+| Google Gemini | `gemini` | `SYNOLOGY_MCP_GEMINI_API_KEY` |
+| Cloudflare AI | `cloudflare` | `SYNOLOGY_MCP_CLOUDFLARE_API_KEY`, `SYNOLOGY_MCP_CLOUDFLARE_ACCOUNT_ID` |
+| Cerebras | `cerebras` | `SYNOLOGY_MCP_CEREBRAS_API_KEY` |
+| Mistral | `mistral` | `SYNOLOGY_MCP_MISTRAL_API_KEY` |
+| Ollama (local) | `ollama` | *(none — set `SYNOLOGY_MCP_OLLAMA_BASE_URL` if not localhost)* |
 
 All providers use the OpenAI-compatible chat completion API.
 
@@ -297,22 +297,18 @@ All providers use the OpenAI-compatible chat completion API.
 | mistral | `mistral-small-latest` |
 | ollama | `llama3.2` |
 
-Override with `AI_MODEL=<model-id>` in `.env`.
+Override with `SYNOLOGY_MCP_AI_MODEL=<model-id>` in `.env`.
 
 ### Running the agent
 
 ```bash
-# if installed:
-synology-agent
-
-# or directly without installation:
 python agent.py
 ```
 
 Example session:
 
 ```
-Synology AI Agent  |  provider=groq  model=llama-3.3-70b-versatile
+Synology AI Agent  |  provider=groq  model=llama-3.3-70b-versatile  server=local
 Type your request, or 'exit' / Ctrl-C to quit.
 
 You: show me all running Docker containers
@@ -337,8 +333,9 @@ synology-agent (CLI)
                               └─ Synology DSM WebAPI (httpx)
 ```
 
-The MCP server is spawned as a subprocess; no separate process needs to be
-running before you start the agent.
+The MCP server is spawned as a subprocess (local) or Docker container,
+depending on whether `SYNOLOGY_MCP_DOCKER_IMAGE` is set. No separate process
+needs to be running before you start the agent.
 
 ---
 
@@ -347,12 +344,11 @@ running before you start the agent.
 ### Project layout
 
 ```
-agent.py                          # direct-run launcher (adds src/ to sys.path)
+agent.py                          # AI agent CLI (provider registry, agentic loop)
 src/synology_mcp/
 ├── __init__.py
 ├── client.py                     # DSM WebAPI HTTP client (login, session, request)
 ├── server.py                     # MCP Server + stdio transport
-├── agent.py                      # AI agent (provider registry, agentic loop)
 └── tools/
     ├── __init__.py
     ├── filestation.py            # SYNO.FileStation.*
